@@ -1,4 +1,4 @@
-"""PostgreSQL is authoritative; Milvus is a rebuildable child index.
+"""PostgreSQL is authoritative; Qdrant is a rebuildable child index.
 
 A session advisory lock serializes imports of the same paper. A crashed process
 releases it automatically. New generations are invisible until publish commits.
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS scholar_parents (
     FOREIGN KEY (library, generation) REFERENCES scholar_generations(library, generation)
 );
 CREATE INDEX IF NOT EXISTS scholar_active ON scholar_papers(library, active_generation);
+ALTER TABLE scholar_generations ADD COLUMN IF NOT EXISTS index_signature TEXT;
 CREATE TABLE IF NOT EXISTS scholar_research_sessions (
     library TEXT NOT NULL, session_id TEXT NOT NULL, revision BIGINT NOT NULL,
     state JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -73,7 +74,7 @@ class Repository:
             finally:
                 db.execute("SELECT pg_advisory_unlock(%s)", (key,))
 
-    def status(self, paper_id: str) -> ImportStatus:
+    def status(self, paper_id: str, index_signature: str | None = None) -> ImportStatus:
         with self.connect() as db:
             row = db.execute("SELECT * FROM scholar_papers WHERE library=%s AND paper_id=%s",
                              (self.library, paper_id)).fetchone()
@@ -83,7 +84,9 @@ class Repository:
             if row["active_generation"]:
                 active = db.execute(
                     "SELECT metadata, parent_count, child_count FROM scholar_generations "
-                    "WHERE library=%s AND generation=%s", (self.library, row["active_generation"]),
+                    "WHERE library=%s AND generation=%s AND status='ready' "
+                    "AND (%s::text IS NULL OR index_signature=%s)",
+                    (self.library, row["active_generation"], index_signature, index_signature),
                 ).fetchone()
             return {"paper_id": paper_id, "status": row["status"], "error": row["error"],
                     "searchable": active is not None, "active_generation": row["active_generation"],
@@ -106,6 +109,13 @@ class Repository:
             return db.execute("SELECT 1 FROM scholar_generations WHERE library=%s AND generation=%s AND status='ready'",
                               (self.library, generation)).fetchone() is not None
 
+    def ready_child_count(self, generation: str, index_signature: str) -> int | None:
+        with self.connect() as db:
+            row = db.execute("SELECT child_count FROM scholar_generations WHERE library=%s AND generation=%s "
+                             "AND status='ready' AND index_signature=%s",
+                             (self.library, generation, index_signature)).fetchone()
+        return row["child_count"] if row else None
+
     def stage(self, paper: Paper, generation: str, fingerprint: str, file_hash: str,
               parents: list[Chunk], child_count: int):
         with self.connect() as db, db.transaction():
@@ -120,21 +130,24 @@ class Repository:
                                    "ON CONFLICT(library,generation,id) DO UPDATE SET data=EXCLUDED.data",
                                    [(self.library, generation, p.id, Jsonb(asdict(p))) for p in parents])
 
-    def publish(self, paper_id: str, generation: str):
+    def publish(self, paper_id: str, generation: str, index_signature: str | None = None):
         with self.connect() as db, db.transaction():
-            db.execute("UPDATE scholar_generations SET status='ready' WHERE library=%s AND generation=%s",
-                       (self.library, generation))
+            db.execute("UPDATE scholar_generations SET status='ready',index_signature=COALESCE(%s,index_signature) "
+                       "WHERE library=%s AND generation=%s",
+                       (index_signature, self.library, generation))
             db.execute("UPDATE scholar_papers SET active_generation=%s,status='ready',error=NULL,updated_at=now() "
                        "WHERE library=%s AND paper_id=%s", (generation, self.library, paper_id))
 
-    def active_generations(self, fingerprint: str, paper_ids: list[str] | None = None) -> list[str]:
+    def active_generations(self, fingerprint: str, paper_ids: list[str] | None = None,
+                           index_signature: str | None = None) -> list[str]:
         with self.connect() as db:
             rows = db.execute(
                 "SELECT p.active_generation FROM scholar_papers p JOIN scholar_generations g "
                 "ON p.library=g.library AND p.active_generation=g.generation "
-                "WHERE p.library=%s AND g.fingerprint=%s "
+                "WHERE p.library=%s AND g.fingerprint=%s AND g.status='ready' "
+                "AND (%s::text IS NULL OR g.index_signature=%s) "
                 "AND (%s::text[] IS NULL OR p.paper_id=ANY(%s::text[]))",
-                (self.library, fingerprint, paper_ids, paper_ids),
+                (self.library, fingerprint, index_signature, index_signature, paper_ids, paper_ids),
             ).fetchall()
         return [r["active_generation"] for r in rows]
 

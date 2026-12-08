@@ -1,4 +1,4 @@
-"""Opt-in paired evaluation with real BGE/Milvus/PostgreSQL and remote Reranker.
+"""Opt-in paired evaluation with real BGE/Qdrant/PostgreSQL and remote Reranker.
 
 Fixed evidence labels are loaded before calls. No chat model generates queries or
 grades relevance. The same live search method executes both arms after warm-up.

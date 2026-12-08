@@ -39,10 +39,11 @@ def main():
     elif args.command == "status":
         from scholarmate.models import digest
         from scholarmate.repository import Repository
+        from scholarmate.vectors import index_signature
 
         repository = Repository(config.postgres_dsn, digest(str(args.workspace.expanduser().resolve())))
         repository.initialize()
-        result = repository.status(args.paper_id)
+        result = repository.status(args.paper_id, index_signature(config))
     else:
         from scholarmate.service import ScholarService
 

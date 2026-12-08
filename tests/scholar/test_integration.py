@@ -1,4 +1,4 @@
-"""Real PostgreSQL/Milvus tests. Run with SCHOLAR_INTEGRATION=1 and compose up.
+"""Real PostgreSQL/Qdrant tests. Run with SCHOLAR_INTEGRATION=1 and compose up.
 
 The deterministic vectors isolate storage/recovery correctness; they are NOT
 semantic-retrieval evaluation. Real BGE smoke testing is documented separately.
@@ -35,7 +35,7 @@ def service(tmp_path):
                            embedding_dimension=8, parent_chars=500, child_chars=160, child_overlap=30)
     service = ScholarService(tmp_path, config, embedder=TestEmbedder())
     yield service
-    service.index.client.delete(service.index.collection, filter=f"library == {json.dumps(service.library)}")
+    service.index.delete_library()
     with service.repository.connect() as db, db.transaction():
         for table in ("scholar_research_sessions", "scholar_parents", "scholar_generations", "scholar_papers"):
             # Fixed internal identifiers, never user input.
@@ -102,9 +102,9 @@ async def test_nanobot_five_turns_with_preferences_and_native_compaction(service
     from nanobot.agent.tools.scholar_memory import ResearchMemoryTool
     from nanobot.config.schema import ToolsConfig
     from nanobot.providers.base import GenerationSettings, LLMResponse
+    from nanobot.utils.llm_runtime import LLMRuntime
     from scholarmate.qa_models import Answer
     from scholarmate.qa_store import ResearchStore, session_identity
-    from nanobot.utils.llm_runtime import LLMRuntime
 
     pdf = tmp_path / "paper.pdf"
     write_pdf(pdf, "Agent memory retrieval retains evidence in long conversations.")
@@ -113,7 +113,7 @@ async def test_nanobot_five_turns_with_preferences_and_native_compaction(service
     summary_calls = []
 
     async def chat(**kwargs):
-        # Deterministic model boundary, real runtime adapter + tool + PG + Milvus.
+        # Deterministic model boundary, real runtime adapter + tool + PG + Qdrant.
         policy = kwargs["messages"][0]["content"]
         data = json.loads(kwargs["messages"][1]["content"])
         model_calls.append(data)
@@ -266,16 +266,15 @@ def test_failed_new_version_keeps_old_evidence(service, tmp_path, monkeypatch):
 
 
 def test_fallback_retains_evidence_and_records_reason(service, tmp_path, monkeypatch):
-    from pymilvus.exceptions import MilvusException
 
     pdf = tmp_path / "paper.pdf"
     write_pdf(pdf, "Memory retrieval agent benchmark.")
     service.collect_pdf(pdf)
 
     def fail(*args, **kwargs):
-        raise MilvusException(message="sparse unavailable")
+        raise RuntimeError("sparse unavailable")
 
-    monkeypatch.setattr(service.index.client, "hybrid_search", fail)
+    monkeypatch.setattr(service.index.sparse, "encode", fail)
     result = service.search("memory retrieval")
     assert result["results"]
     assert result["degradations"][0]["fallback"] == "dense"
@@ -286,6 +285,80 @@ def test_concurrent_import_lock(service):
         with pytest.raises(ValueError, match="already being imported"):
             with service.repository.paper_lock("same-paper"):
                 pass
+
+
+def test_missing_target_index_rebuilds_without_changing_citations(service, tmp_path):
+    pdf = tmp_path / "repair.pdf"
+    write_pdf(pdf, "Agent memory retrieval with persistent citation identities.")
+    first = service.collect_pdf(pdf)
+    evidence = service.search("persistent citation")["results"][0]
+    service.index.delete_library()
+    repaired = service.collect_pdf(pdf)
+    assert not repaired["reused"]
+    assert repaired["active_generation"] == first["active_generation"]
+    assert service.passages(evidence["id"])[0]["text"] == evidence["text"]
+
+
+def test_migration_interruption_and_retry_preserve_citations(service, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from scripts.scholar_migrate_qdrant import migrate_generation
+
+    pdf = tmp_path / "migration.pdf"
+    write_pdf(pdf, "Retrieval memory evidence remains attributable after index migration.")
+    imported = service.collect_pdf(pdf)
+    identity = imported["active_generation"]
+    evidence = service.search("retrieval memory")["results"][0]
+    points, _ = service.index.client.scroll(service.index.collection, scroll_filter=service.index.scope([identity]),
+                                            limit=1000, with_vectors=True)
+    rows = [{**p.payload, "dense": p.vector["dense"]} for p in points]
+    with service.repository.connect() as db:
+        generation = db.execute("SELECT * FROM scholar_generations WHERE library=%s AND generation=%s",
+                                (service.library, identity)).fetchone()
+    def iterator(**kwargs):
+        batches = iter([rows, []])
+        return SimpleNamespace(next=lambda: next(batches), close=lambda: None)
+    source = SimpleNamespace(query_iterator=iterator)
+    service.index.delete_library()
+    original = service.index.upsert
+    def interrupted(*args):
+        original(*args)
+        raise RuntimeError("interrupted")
+    monkeypatch.setattr(service.index, "upsert", interrupted)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        migrate_generation(source, service.index, service.repository, generation)
+    assert service.search("retrieval")["results"] == []
+    assert not service.repository.status(imported["paper_id"], service.index.signature)["searchable"]
+    monkeypatch.setattr(service.index, "upsert", original)
+    migrate_generation(source, service.index, service.repository, generation)
+    migrate_generation(source, service.index, service.repository, generation)
+    assert service.index.count(identity) == len(rows)
+    assert service.passages(evidence["id"])[0]["text"] == evidence["text"]
+
+
+def test_hybrid_and_dense_fallback_keep_library_and_generation_scope(service, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from scholarmate.models import Chunk
+    from scholarmate.vectors import VectorIndex
+
+    vector = service.embedder.encode(["memory retrieval"])[0]
+    chunk = Chunk("child", "parent", "paper", 1, "Method", 0, 16, "memory retrieval")
+    service.index.upsert("active", [chunk], [vector])
+    service.index.upsert("stale", [replace(chunk, id="stale-child")], [vector])
+    other = VectorIndex(service.config, service.library + "-other")
+    try:
+        other.upsert("active", [replace(chunk, id="other-child")], [vector])
+        hits, fallback = service.index.search("memory retrieval", vector, ["active"], 10)
+        assert [h["id"] for h in hits] == ["child"] and fallback is None
+        def unavailable(*args, **kwargs):
+            raise RuntimeError("sparse unavailable")
+        monkeypatch.setattr(service.index.sparse, "encode", unavailable)
+        hits, fallback = service.index.search("memory retrieval", vector, ["active"], 10)
+        assert [h["id"] for h in hits] == ["child"] and fallback["fallback"] == "dense"
+    finally:
+        other.delete_library()
+        other.close()
 
 
 def test_rerank_failure_preserves_rrf_order(service, tmp_path):

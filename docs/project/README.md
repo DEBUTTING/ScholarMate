@@ -2,6 +2,7 @@
 
 | 主题 | 文档 |
 | --- | --- |
+| Qdrant 迁移与复测 | [索引迁移](qdrant-migration.md) |
 | 安装、配置与实现 | [使用指南](usage.md) |
 | 真实模型完整链路 | [联调记录](live-validation.md) |
 | 精排质量与延迟 | [Rerank 对照](rerank-evaluation.md) |

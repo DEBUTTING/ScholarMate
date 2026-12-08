@@ -13,8 +13,8 @@ from nanobot.agent.tools.context import RequestContext, ToolContext, current_req
 from nanobot.agent.tools.path_utils import resolve_workspace_path
 from nanobot.agent.tools.scholar_config import ScholarConfig
 from nanobot.runtime_context import RuntimeContextBlock, wrap_runtime_context_lines
-from scholarmate.routing import AgentRoute
 from nanobot.security.workspace_access import current_tool_workspace
+from scholarmate.routing import AgentRoute
 
 if TYPE_CHECKING:
     from nanobot.agent.memory import MemoryStore
@@ -94,10 +94,11 @@ class _ScholarTool(Tool):
         if self.name == "get_import_status":
             from scholarmate.models import digest
             from scholarmate.repository import Repository
+            from scholarmate.vectors import index_signature
 
             repository = Repository(self.config.postgres_dsn, digest(str(workspace.expanduser().resolve())))
             repository.initialize()
-            return repository.status(args["paper_id"])
+            return repository.status(args["paper_id"], index_signature(self.config))
         service = get_service(workspace, self.config)
         if self.name == "collect_paper":
             if args["source_type"] == "local_pdf":
@@ -252,7 +253,7 @@ class AskLibraryTool(_ScholarTool):
             workspace = request.workspace or self.workspace
             repository = Repository(self.config.postgres_dsn, digest(str(workspace.expanduser().resolve())))
             try:
-                # Only read PostgreSQL: an ordinary chat must not initialize Milvus or load embeddings.
+                # Only read PostgreSQL: an ordinary chat must not initialize Qdrant or load embeddings.
                 async with asyncio.timeout(2):
                     revision, state = await asyncio.to_thread(ResearchStore(repository).load,
                         session_identity(request.session_key, request.session_generation))

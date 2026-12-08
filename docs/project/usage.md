@@ -63,7 +63,7 @@ docker compose -f deploy/compose.yml up -d --wait --wait-timeout 180
     "scholar": {
       "enable": true,
       "postgresDsn": "postgresql://scholarmate:scholarmate@127.0.0.1:55432/scholarmate",
-      "milvusUri": "http://127.0.0.1:19530",
+      "qdrantUrl": "http://127.0.0.1:6333",
       "collection": "scholarmate_chunks",
       "embeddingModel": "BAAI/bge-m3",
       "embeddingDimension": 1024,
@@ -109,7 +109,7 @@ docker compose -f deploy/compose.yml up -d --wait --wait-timeout 180
 | --- | --- |
 | 原始会话与通用长期记忆 | 继续由 nanobot 的 sessions.sqlite3、MemoryStore、USER.md、MEMORY.md 与原生压缩流程管理。 |
 | 研究工作上下文 | PostgreSQL `scholar_research_sessions` 保存近期问答、压缩摘要与独立引用身份。达到 `researchContextTokens` 或四轮窗口时，调用原生 `MemoryArchiver.archive`；压缩模型失败时复用其有界原始片段回退。最近一轮完整保留，旧引用最多保留八个，摘要最多 1,024 tokens。 |
-| 用户研究画像与持久任务 | 原生 Agent 工作区的 `memory/scholar/RESEARCH.json` 保存类型化记录、用户原话来源、会话来源哈希、更新时间、状态和可选过期时间。数据不依赖 PostgreSQL/Milvus，即使论文检索服务停止，记忆工具仍可用。 |
+| 用户研究画像与持久任务 | 原生 Agent 工作区的 `memory/scholar/RESEARCH.json` 保存类型化记录、用户原话来源、会话来源哈希、更新时间、状态和可选过期时间。数据不依赖 PostgreSQL/Qdrant，即使论文检索服务停止，记忆工具仍可用。 |
 | Dream 增量整合 | 对上述 JSON 的更新先成为有序事件，读取时立即应用；原生 `/dream` 或已启用的 Dream 定时任务调用受限 `consolidate_research_memory`，折叠同 key 的更新、保留最新更正、处理遗忘并清理过期记录。即使没有新的普通历史摘要，待处理事件也能触发 Dream；原生 Git 审计纳入该文件。 |
 
 研究记忆按“当前项目路径 + 渠道 + 可信 sender_id（缺失时使用稳定私聊 ID；本地 CLI/WebUI 有本地回退身份）”分区。同一身份的新会话可以复用偏好与任务，重置会话只清除对应问答上下文，不清除长期研究记忆；不同项目、不同外部身份和不同渠道不会自动合并。临时会话不读取或修改这些记录。这是个人助手内的逻辑隔离，不替代多租户权限系统；nanobot 原有通用长期记忆仍遵循其原来的作用域。
@@ -172,7 +172,7 @@ Dream 只获得无参数的增量整合工具，不能通过该工具新增画�
 | 调度与恢复 | 复用 Cron 的 jobs.json、调度和运行记录，领域执行器直连简报服务；启动时若执行器未注册，任务明确失败，不转交普通 Agent 随意执行。每日运行身份固定，已生成正文可复用，发送前再次检查订阅是否暂停或变更。 |
 | 微信投递 | 复用 MessageBus → ChannelManager → DeliveryOutbox → WeixinChannel。稳定幂等键用于覆盖“渠道已接收、简报状态尚未落盘”的重试窗口；保留 `queued`、`sent`、`failed`、`unknown` 区分，入队不代表送达。 |
 
-简报订阅、运行状态和去重记录位于原生 Agent 工作区的 `memory/scholar/briefings.sqlite3`；调度仍由原生 Cron 保存，实际发送和回执仍由原生渠道 `delivery/outbox.sqlite3` 管理。简报链路不依赖 PostgreSQL/Milvus 在线，也不新增第二套调度器或 Agent 循环。
+简报订阅、运行状态和去重记录位于原生 Agent 工作区的 `memory/scholar/briefings.sqlite3`；调度仍由原生 Cron 保存，实际发送和回执仍由原生渠道 `delivery/outbox.sqlite3` 管理。简报链路不依赖 PostgreSQL/Qdrant 在线，也不新增第二套调度器或 Agent 循环。
 
 微信未登录或上下文令牌失效等“确定未发送”的情况沿用渠道 outbox 重试：每 30 秒检查，最长 1 小时。发送结果不确定时标记 `unknown`，不会盲目重发；确定失败后释放对应论文的占用，允许未来日期重新推荐。生成失败可以通过原生 Cron 手动重跑，下一次定时触发也会重新发现；同一天已经完成或入队的简报不会重新生成。超过 24 小时仍未完成入队确认的旧正文会标记过期，避免在渠道回执清理后盲目补发。此机制不承诺跨所有崩溃情况的 exactly-once 投递。
 
@@ -195,11 +195,11 @@ Dream 只获得无参数的增量整合工具，不能通过该工具新增画�
 - PaperAgent 的 arXiv ID 解析、下载限额、请求节流和双栏 PDF 阅读顺序被复用；下载请求额外经过 nanobot URL guard，重定向也重新校验。扫描 PDF 不做 OCR，返回明确错误。
 - 父块不跨页或已识别章节，子块滑动分割。页码和起止偏移对应 NFKC 归一化后的页面阅读文本；PDF 公式中提取出的 NUL 用等长替代字符表示，以兼容 PostgreSQL JSONB。这些偏移不是 PDF 字节偏移或直接可用的高亮坐标。
 - 论文使用 arXiv 基础 ID，元数据保留版本；本地文件以内容哈希识别。generation 包含工作区、论文身份、版本、文件哈希及分块/模型/索引配置，父子块 ID 可重复生成。
-- PostgreSQL 保存论文状态、索引代次和父块；Milvus 保存子块、位置、稠密向量及 BM25 字段。每篇论文的 PG advisory lock 防止并发导入。每批向量 upsert 支持重试，Strong 一致性下验证子块总数后，在 PG 事务中发布 active_generation。
+- PostgreSQL 保存论文状态、索引代次和父块；Qdrant 保存子块、位置、稠密向量及 FastEmbed BM25 稀疏向量（Qdrant 计算 IDF）。每篇论文的 PG advisory lock 防止并发导入。每批向量 upsert 支持重试，同步写入（wait=true）并验证子块总数后，在 PG 事务中发布 active_generation。
 - 检索仅使用当前配置下已经发布的 generation。新版本处理失败时保留上一代可用证据。失败状态与“旧版本仍可检索”分别返回；不会把未发布向量当作可用结果。
 - 旧代次和失败代次暂时保留，便于恢复及避免并发读取期间删除数据；自动垃圾回收不在本阶段范围。重试同一输入覆盖相同主键，不继续新增重复块。
 - EchoMind 的双路召回、RRF 和父块保序去重被迁移为独立检索模块；父块回查后仍按召回顺序排列。返回父块正文、命中子块、论文元数据与位置，供问答引用校验使用。
-- 混合检索服务异常时尝试稠密检索，若稠密检索也失败则返回错误；Embedding 或整个 Milvus 不可用时不存在独立 BM25 兜底。可选 Reranker 失败时保留召回顺序，并返回降级阶段与原因类型。第一阶段不做自动 Query 翻译，中文问题可由 Agent 提供保真的英文 sparse_query。
+- 混合检索服务异常时尝试稠密检索，若稠密检索也失败则返回错误；Embedding 或整个 Qdrant 不可用时不存在独立 BM25 兜底。可选 Reranker 失败时保留召回顺序，并返回降级阶段与原因类型。第一阶段不做自动 Query 翻译，中文问题可由 Agent 提供保真的英文 sparse_query。
 
 ## 验证
 
@@ -220,9 +220,11 @@ $env:SCHOLAR_INTEGRATION = '1'
 .venv/Scripts/python.exe -m scripts.check_import_boundaries
 ```
 
-集成测试使用真实 PostgreSQL 与 Milvus、独立的 `scholarmate_test_d8` collection 和临时工作区，覆盖重复收藏、部分写入失败后的重试、版本发布、工作区隔离、降级与并发锁。使用确定性测试向量验证存储/控制流，不代表 BGE-M3 的检索质量。测试只清理自己的 library 数据。
+集成测试使用真实 PostgreSQL 与 Qdrant、独立的 `scholarmate_test_d8` collection 和临时工作区，覆盖重复收藏、部分写入失败后的重试、版本发布、工作区隔离、降级与并发锁。使用确定性测试向量验证存储/控制流，不代表 BGE-M3 的检索质量。测试只清理自己的 library 数据。
 
 评测集和简历中的 Recall、意图准确率不属于本阶段验证结果，不能由这些通过的测试推导。真实语义检索应另外使用固定模型、语料与人工核验的问题集。
+
+以下为迁移前的历史验证记录；当前后端及复测范围见 [Qdrant 迁移说明](qdrant-migration.md)。
 
 本次本机验证（2026-12-04）：配置、工具加载及核心测试共 201 项通过、1 项跳过；真实 PostgreSQL/Milvus 集成测试 6 项通过；修改模块的 BasedPyright 严格检查、Ruff 和导入边界检查通过。使用缓存中的 BGE-M3（revision `5617a9f61b028005a4858fdac845db406aefb181`）从 arXiv 获取 `2005.11401v4`，生成 24 个父块、85 个子块并完成发布；英文检索返回带页码与子块位置的结果，模式为 `hybrid_rrf`，未触发降级。完整本机输出保存在被 Git 忽略的 `scholar-workspace/smoke-result.json`。这是一篇论文的链路验证，不是准确率评测。
 

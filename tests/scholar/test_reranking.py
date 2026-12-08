@@ -43,7 +43,7 @@ def service(config):
     hits = [{"id": f"c{i}", "entity": {"parent_id": f"p{i}", "text": f"child {i}",
         "location": {"page": 1, "section": "Method", "start": 0, "end": 7}}} for i in range(3)]
     instance.repository = SimpleNamespace(active_generations=lambda *args: ["g1"], parents=lambda *args: parents)
-    instance.index = SimpleNamespace(search=lambda *args: (hits, None))
+    instance.index = SimpleNamespace(signature="qdrant-test", search=lambda *args: (hits, None))
     instance.embedder = SimpleNamespace(encode=lambda texts: [[1.]])
     return instance
 

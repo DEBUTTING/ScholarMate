@@ -37,6 +37,8 @@ class ScholarService:
             raise ValueError("ScholarMate storage must stay inside its workspace")
         self.root.mkdir(parents=True, exist_ok=True)
         self.library = digest(str(workspace))
+        # Keep this content identity stable so migration preserves saved citations.
+        # Backend/tokenizer readiness is tracked separately by index.signature.
         self.fingerprint = digest(json.dumps({
             "schema": 1, "model": config.embedding_model, "revision": config.embedding_revision,
             "dimension": config.embedding_dimension, "parent": config.parent_chars,
@@ -98,8 +100,9 @@ class ScholarService:
                     if paper.paper_id.startswith("local:") and paper.paper_id != "local:" + file_hash:
                         raise ValueError("Source PDF changed during import; retry")
                     generation = digest(f"{self.library}:{paper.paper_id}:{paper.version}:{file_hash}:{self.fingerprint}")
-                    if self.repository.generation_ready(generation):
-                        self.repository.publish(paper.paper_id, generation)
+                    ready_count = self.repository.ready_child_count(generation, self.index.signature)
+                    if ready_count is not None and self.index.count(generation) == ready_count:
+                        self.repository.publish(paper.paper_id, generation, self.index.signature)
                         return {**self.repository.status(paper.paper_id), "reused": True}
                     self.repository.set_status(paper.paper_id, "parsing")
                     parents, children = parse_pdf(pdf, paper.paper_id, generation, self.config)
@@ -115,7 +118,7 @@ class ScholarService:
                         raise RuntimeError("Index count verification failed; generation was not published")
                     # Preserve the original before publishing its active generation.
                     pdf.replace(self.managed_path(generation + ".pdf"))
-                    self.repository.publish(paper.paper_id, generation)
+                    self.repository.publish(paper.paper_id, generation, self.index.signature)
                     return {**self.repository.status(paper.paper_id), "reused": False}
             except Exception as error:
                 # Do not persist transport errors that could include connection credentials.
@@ -129,7 +132,7 @@ class ScholarService:
             raise ValueError("Supply a nonempty query and top_k between 1 and 10")
         if paper_ids is not None and (not paper_ids or len(paper_ids) > 50):
             raise ValueError("paper_ids must contain 1 to 50 paper identities")
-        generations = self.repository.active_generations(self.fingerprint, paper_ids)
+        generations = self.repository.active_generations(self.fingerprint, paper_ids, self.index.signature)
         if not generations:
             return {"results": [], "degradations": [], "reason": "No ready papers for this index configuration"}
         vector = self.embedder.encode([query])[0]
@@ -151,10 +154,10 @@ class ScholarService:
 
                     scores = remote_scores(self.config, query, [r["text"] for r in results])
                 else:
-                    from sentence_transformers import CrossEncoder
-
                     with self._rerank_lock:
                         if self._reranker is None:
+                            from sentence_transformers import CrossEncoder
+
                             self._reranker = CrossEncoder(self.config.reranker_model, device=self.config.device,
                                                           cache_folder=self.config.model_cache)
                         scores = self._reranker.predict([(query, r["text"]) for r in results])  # pyright: ignore[reportUnknownMemberType] -- third-party overloads
@@ -173,5 +176,5 @@ class ScholarService:
                  paper_ids: list[str] | None = None) -> list[ParentEvidence]:
         if context not in (0, 1) or not evidence_id:
             raise ValueError("Supply an evidence ID and context 0 or 1")
-        generations = self.repository.active_generations(self.fingerprint, paper_ids)
+        generations = self.repository.active_generations(self.fingerprint, paper_ids, self.index.signature)
         return self.repository.passages(evidence_id, generations, context)

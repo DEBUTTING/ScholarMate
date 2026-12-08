@@ -71,10 +71,14 @@ dependencies = [
 [project.optional-dependencies]
 scholar = [
     "psycopg[binary]>=3.2,<4",
-    "pymilvus>=2.5,<2.7",
+    "qdrant-client>=1.20,<1.21",
+    "fastembed>=0.9.1,<0.10",
     "pymupdf>=1.25,<2",
     "sentence-transformers>=3,<6",
+    # FastEmbed 0.9 requires huggingface-hub<2; installed Transformers 5.26 requires >=2.4.
+    "transformers>=4.41,<5",
 ]
+scholar-migration = ["pymilvus>=2.5,<2.7"]
 # Keep this empty extra so older updaters can preserve recorded installations.
 api = []
 azure = [

@@ -9,8 +9,13 @@ class ScholarConfig(Base):
     enable: bool = False
     raw_evidence_tools: bool = False
     postgres_dsn: str = Field(default="postgresql://scholarmate:scholarmate@127.0.0.1:55432/scholarmate", repr=False)
-    milvus_uri: str = "http://127.0.0.1:19530"
-    milvus_token: str = Field(default="", repr=False)
+    qdrant_url: str = "http://127.0.0.1:6333"
+    qdrant_api_key: str | None = Field(default=None, repr=False)
+    qdrant_timeout_seconds: int = Field(default=15, ge=1, le=60)
+    qdrant_write_timeout_seconds: int = Field(default=120, ge=15, le=300)
+    bm25_k: float = Field(default=1.2, gt=0)
+    bm25_b: float = Field(default=0.75, ge=0, le=1)
+    bm25_avg_len: float = Field(default=256, gt=0)
     collection: str = Field(default="scholarmate_chunks", pattern=r"^[A-Za-z][A-Za-z0-9_]{0,100}$")
     embedding_model: str = "BAAI/bge-m3"
     embedding_dimension: int = Field(default=1024, ge=1, le=32768)

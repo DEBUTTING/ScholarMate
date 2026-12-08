@@ -6,6 +6,7 @@
   "childChars": 600,
   "childOverlap": 100,
   "postgresDsn": "postgresql://scholarmate:scholarmate@127.0.0.1:55432/scholarmate",
-  "milvusUri": "http://127.0.0.1:19530",
+  "qdrantUrl": "http://127.0.0.1:6333",
+  "bm25AvgLen": 256,
   "collection": "scholarmate_chunks"
 }
