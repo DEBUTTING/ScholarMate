@@ -1,0 +1,51 @@
+name: scholarmate
+services:
+  postgres:
+    restart: unless-stopped
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: scholarmate
+      POSTGRES_USER: scholarmate
+      POSTGRES_PASSWORD: ${SCHOLAR_POSTGRES_PASSWORD:-scholarmate}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["scholar-postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scholarmate"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  etcd:
+    restart: unless-stopped
+    image: quay.io/coreos/etcd:v3.5.18
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls=http://0.0.0.0:2379 --data-dir=/etcd
+    volumes: ["scholar-etcd:/etcd"]
+  minio:
+    restart: unless-stopped
+    image: pgsty/minio:RELEASE.2026-03-25T00-00-00Z
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: ${SCHOLAR_MINIO_PASSWORD:-minioadmin}
+    command: server /data
+    volumes: ["scholar-minio:/data"]
+  milvus:
+    restart: unless-stopped
+    image: milvusdb/milvus:v2.5.10
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: minioadmin
+      MINIO_SECRET_ACCESS_KEY: ${SCHOLAR_MINIO_PASSWORD:-minioadmin}
+    ports: ["127.0.0.1:19530:19530", "127.0.0.1:19091:9091"]
+    volumes: ["scholar-milvus:/var/lib/milvus"]
+    depends_on: [etcd, minio]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+volumes:
+  scholar-postgres:
+  scholar-etcd:
+  scholar-minio:
+  scholar-milvus:

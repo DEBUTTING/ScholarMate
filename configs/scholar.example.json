@@ -1,0 +1,11 @@
+{
+  "embeddingModel": "BAAI/bge-m3",
+  "embeddingDimension": 1024,
+  "device": "cpu",
+  "parentChars": 2400,
+  "childChars": 600,
+  "childOverlap": 100,
+  "postgresDsn": "postgresql://scholarmate:scholarmate@127.0.0.1:55432/scholarmate",
+  "milvusUri": "http://127.0.0.1:19530",
+  "collection": "scholarmate_chunks"
+}

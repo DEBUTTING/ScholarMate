@@ -1,0 +1,248 @@
+{
+  "paper": "arxiv:2005.11401v4",
+  "annotation": "Codex-labelled and checked against source text before retrieval runs; binary parent evidence labels; not independent human labels or a held-out benchmark.",
+  "questions": [
+    {
+      "id": "q01",
+      "question": "两种 RAG 模型在什么条件下等价？",
+      "sparse_query": "RAG Sequence Token equivalent sequence classification",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "72596d9bd753c246ffd0299b670ea40d7bdd5b6a2e33946bad69a0929c43ead0"
+      ],
+      "expected_answer": "目标序列长度为 1 时等价。"
+    },
+    {
+      "id": "q02",
+      "question": "生成器使用哪个模型、多少参数，输入和检索文本如何组合？",
+      "sparse_query": "generator model parameter count combine input retrieved content",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "d209414bc7da083cfe058e899988cdfd1494b0d9306be9590dd34c3a6cbb4a0b"
+      ],
+      "expected_answer": "BART-large、400M，拼接输入与检索内容。"
+    },
+    {
+      "id": "q03",
+      "question": "检索器如何初始化，预训练检索监督来自哪些数据集？",
+      "sparse_query": "retriever initialization DPR pretraining datasets",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "d209414bc7da083cfe058e899988cdfd1494b0d9306be9590dd34c3a6cbb4a0b"
+      ],
+      "expected_answer": "DPR bi-encoder，TriviaQA 和 Natural Questions。"
+    },
+    {
+      "id": "q04",
+      "question": "训练时为什么固定文档编码器，实际微调哪些组件？",
+      "sparse_query": "training fixed document encoder index update query encoder generator",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "abd6a12e02858d87daa449e9849877b046afe487e129317ae260ddd97ed8852a"
+      ],
+      "expected_answer": "更新索引代价高；微调查询编码器和 BART。"
+    },
+    {
+      "id": "q05",
+      "question": "RAG-Sequence 的 Fast Decoding 相比 Thorough Decoding 省掉了什么？",
+      "sparse_query": "RAG Sequence fast thorough decoding additional forward passes",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "abd6a12e02858d87daa449e9849877b046afe487e129317ae260ddd97ed8852a"
+      ],
+      "expected_answer": "忽略未生成候选的文档概率，省额外前向计算。"
+    },
+    {
+      "id": "q06",
+      "question": "Wikipedia 语料的时间版本、切块方式和文档规模分别是什么？",
+      "sparse_query": "Wikipedia dump date passage chunking corpus size",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "e163510e0be213bad3b885ce3d0b9d2c179d2f00d3d583e694426d37bce5bbd4"
+      ],
+      "expected_answer": "2018 年 12 月、不重叠 100 词块、21M 文档。"
+    },
+    {
+      "id": "q07",
+      "question": "训练检索文档数有哪些取值，测试时如何选择？",
+      "sparse_query": "retrieved documents training k test selection dev data",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "e163510e0be213bad3b885ce3d0b9d2c179d2f00d3d583e694426d37bce5bbd4"
+      ],
+      "expected_answer": "训练 k 为 5 或 10，测试使用开发集选择。"
+    },
+    {
+      "id": "q08",
+      "question": "WebQuestions 和 CuratedTrec 模型如何初始化，原因是什么？",
+      "sparse_query": "WebQuestions CuratedTrec small datasets initialization",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "e163510e0be213bad3b885ce3d0b9d2c179d2f00d3d583e694426d37bce5bbd4"
+      ],
+      "expected_answer": "数据集小，使用 NQ RAG 初始化。"
+    },
+    {
+      "id": "q09",
+      "question": "MSMARCO 是否使用提供的 gold passages，不使用会带来什么限制？",
+      "sparse_query": "MSMARCO provided gold passages limitations unanswerable Wikipedia",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "e163510e0be213bad3b885ce3d0b9d2c179d2f00d3d583e694426d37bce5bbd4",
+        "d7edd2b10152209e1d08aac47b6949ca725e16c52f2e23d8827d14e95a9acab5"
+      ],
+      "expected_answer": "不用提供的 passages；部分问题缺 gold 或仅靠 Wikipedia 无法回答。"
+    },
+    {
+      "id": "q10",
+      "question": "Jeopardy 生成任务的数据划分和自动评价指标是什么？",
+      "sparse_query": "Jeopardy SearchQA train dev test evaluation metric",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "d7edd2b10152209e1d08aac47b6949ca725e16c52f2e23d8827d14e95a9acab5"
+      ],
+      "expected_answer": "100K/14K/27K，Q-BLEU-1。"
+    },
+    {
+      "id": "q11",
+      "question": "FEVER 标签如何映射为输出，是否监督检索证据？",
+      "sparse_query": "FEVER class labels output tokens evidence supervision",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "5c683932cdd9223d171a2df502e7333d98838293c6c8ec7961c1614bd92c8068"
+      ],
+      "expected_answer": "标签映射为单 token，不使用检索证据监督。"
+    },
+    {
+      "id": "q12",
+      "question": "NQ 检索文档不含答案时，RAG 的正确率是多少？",
+      "sparse_query": "Natural Questions answer absent retrieved documents accuracy",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "b8843f6f87d32dd2ed299eec1d43d7f2227cc2c6f49f81faebfb38c64ae678b9"
+      ],
+      "expected_answer": "11.8%。"
+    },
+    {
+      "id": "q13",
+      "question": "开放 MSMARCO 上 RAG-Sequence 相比 BART 提升多少？",
+      "sparse_query": "open MSMARCO RAG Sequence BART BLEU Rouge improvement",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "b8843f6f87d32dd2ed299eec1d43d7f2227cc2c6f49f81faebfb38c64ae678b9"
+      ],
+      "expected_answer": "BLEU 和 Rouge-L 均提升 2.6 点。"
+    },
+    {
+      "id": "q14",
+      "question": "为什么 RAG-Token 可能更适合 Jeopardy 问题生成？",
+      "sparse_query": "RAG Token Jeopardy generation multiple pieces information documents",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "c064ec3102bcf44f551f24bd1b25f06443df181ec16b1dfd684d0db734e59267"
+      ],
+      "expected_answer": "问题常包含两条信息，可以组合多个文档。"
+    },
+    {
+      "id": "q15",
+      "question": "FEVER 检索的首位和前十命中 gold article 的比例是多少？",
+      "sparse_query": "FEVER top retrieved gold article top ten retrieval overlap",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "aa90c55f92a3280e92d318342f3423333c9b7a64888be2db8d64973f702e03fc"
+      ],
+      "expected_answer": "首位 71%，前十 90%。"
+    },
+    {
+      "id": "q16",
+      "question": "BM25 在哪个任务表现最好，论文给出的解释是什么？",
+      "sparse_query": "BM25 retrieval ablation best task entity word overlap",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "aa90c55f92a3280e92d318342f3423333c9b7a64888be2db8d64973f702e03fc"
+      ],
+      "expected_answer": "FEVER；声明围绕实体，适合词重叠。"
+    },
+    {
+      "id": "q17",
+      "question": "索引热替换对比了哪两年的 Wikipedia，匹配年份时准确率如何？",
+      "sparse_query": "index hot swapping Wikipedia years world leaders matched accuracy",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "aa90c55f92a3280e92d318342f3423333c9b7a64888be2db8d64973f702e03fc",
+        "92fed397b451f70c4fcad2809ab476423054f35229ce3b6b5d8b6506bef6c9f2"
+      ],
+      "expected_answer": "2016/2018；对应准确率 70%/68%。"
+    },
+    {
+      "id": "q18",
+      "question": "增加测试时检索文档数对两个 RAG 模型的开放域 QA 有何影响？",
+      "sparse_query": "number retrieved documents test time RAG Sequence Token QA performance peak",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "92fed397b451f70c4fcad2809ab476423054f35229ce3b6b5d8b6506bef6c9f2"
+      ],
+      "expected_answer": "Sequence 单调改善，Token 在 10 篇时达到峰值。"
+    },
+    {
+      "id": "q19",
+      "question": "生成多样性用什么指标衡量，各模型的多样性排序如何？",
+      "sparse_query": "generation diversity distinct ngrams ratio RAG Sequence Token BART",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "aa90c55f92a3280e92d318342f3423333c9b7a64888be2db8d64973f702e03fc"
+      ],
+      "expected_answer": "不同 n-gram/总 n-gram；Sequence 高于 Token，两者高于 BART。"
+    },
+    {
+      "id": "q20",
+      "question": "论文指出外部知识源和生成内容存在哪些社会风险？",
+      "sparse_query": "broader impact external knowledge bias abuse misleading spam phishing",
+      "paper_ids": [
+        "arxiv:2005.11401"
+      ],
+      "gold_parent_ids": [
+        "3824443354ee8caa3e42d2689bbe5559b42bf9bec03db5624ac512dfffc33c2e"
+      ],
+      "expected_answer": "知识源事实与偏见问题，以及误导、冒充、垃圾信息等滥用。"
+    }
+  ]
+}
