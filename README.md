@@ -9,6 +9,8 @@
 - **研究记忆**：研究偏好、持久任务和会话状态接入 Memory/Dream，依据上下文预算压缩，并保留来源与冲突处理规则。
 - **主动简报**：复用 Cron 和渠道 outbox，按研究偏好发现论文、去重、生成并审核简报，投递到已配置渠道。
 
+个人论文库的数据规模较小，无需引入 Milvus，使用单机 Qdrant 即可满足稠密与稀疏混合检索需求，部署也更简单。
+
 ## 目录
 
 ```text
@@ -53,7 +55,7 @@ python -m scripts.check_import_boundaries
 python -m pytest tests/scholar/test_integration.py -q
 ```
 
-以下为迁移前 Milvus 版本的历史实测，不能直接视为当前 Qdrant 版本的指标。Qdrant 的迁移与复测见[迁移说明](docs/project/qdrant-migration.md)。
+下述对照结果对应各报告中注明的代码版本、语料与模型配置。
 
 路由与 NLU 合并的小样本真实模型对照中，同 3 个问题各重复 3 次，每轮模型调用数中位数从 **4 次降为 3 次**，整轮耗时中位数从 **36.76 秒降为 25.03 秒**，保留独立证据审核。该结果不是大规模准确率或生产性能承诺，详见[对照记录](docs/project/merged-routing.md)。远程精排改善了小语料上的首位排序，但带来额外延迟，详见[精排评测](docs/project/rerank-evaluation.md)。
 
